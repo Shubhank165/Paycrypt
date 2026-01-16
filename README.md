@@ -4,6 +4,46 @@
 
 ⚠️ **This is NOT production-ready code.** It demonstrates concepts and architecture. See [Limitations](#limitations) and [Production Recommendations](#production-recommendations) below.
 
+---
+
+## 🚧 Project Phase: 1 of N (Architecture & Foundation)
+
+**This repository represents Phase 1 of a multi-phase project.**
+
+### Current Phase (Phase 1): ✅ Complete
+- Project architecture and folder structure
+- Data loading and preprocessing pipeline
+- GAN model architecture (Generator & Discriminator)
+- Synthetic data generation pipeline
+- Fraud detection classifier architecture
+- Training script scaffolding with placeholders
+- Comprehensive documentation
+
+### Upcoming Phases (Planned):
+
+| Phase | Focus Area | Status |
+|-------|------------|--------|
+| **Phase 2** | Full Model Training | 🔜 Planned |
+| | - Complete GAN training on fraud samples | |
+| | - Classifier training on balanced data | |
+| | - Hyperparameter experimentation | |
+| **Phase 3** | Training Simulation & Analysis | 🔜 Planned |
+| | - Training progress visualization | |
+| | - Loss curve analysis | |
+| | - Synthetic sample quality metrics | |
+| **Phase 4** | Federated Learning Integration | 🔜 Planned |
+| | - Federated averaging implementation | |
+| | - Multi-client simulation | |
+| | - Privacy-preserving training protocols | |
+| **Phase 5** | Production Hardening | 🔜 Planned |
+| | - Model serialization & deployment | |
+| | - API endpoints for inference | |
+| | - Monitoring & feedback loops | |
+
+> **Note**: This is an evolving project. The current codebase provides the foundation for future phases. Contributions and feedback are welcome.
+
+---
+
 ## Overview
 
 This project implements a fraud detection pipeline using the Kaggle Credit Card Fraud Detection dataset:
@@ -326,6 +366,26 @@ Code: Educational use only
 
 ---
 
+## Roadmap
+
+See [Project Phase](#-project-phase-1-of-n-architecture--foundation) section above for detailed roadmap.
+
+**Immediate Next Steps (Phase 2):**
+1. Implement full GAN training loop with proper epoch iteration
+2. Add training metrics logging and visualization
+3. Train classifier on balanced dataset
+4. Evaluate on held-out test set with real metrics
+5. Document training results and observations
+
+**Long-term Vision:**
+- Federated learning across simulated banking nodes
+- Privacy-preserving model updates
+- Continuous learning from new fraud patterns
+- Production-grade deployment pipeline
+
+---
+
 **Last Updated**: January 2026  
-**Status**: Demonstration / Educational Only  
-**Ready for Production**: ❌ No
+**Current Phase**: Phase 1 - Architecture & Foundation  
+**Status**: Foundation Complete, Training Pending  
+**Ready for Production**: ❌ No (Phase 1 of multi-phase project)
