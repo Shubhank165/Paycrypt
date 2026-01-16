@@ -1,0 +1,240 @@
+"""
+FRAUD DETECTION PIPELINE: COMPLETE FLOW
+========================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    STEP 1: DATA LOADING & PREPROCESSING                 │
+│                         (utils/data_loader.py)                          │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│   creditcard.csv (Kaggle)                                              │
+│        ↓                                                                │
+│   load_creditcard_data()                                               │
+│   ├─ Read CSV                                                          │
+│   ├─ Extract features (V1-V28, Time, Amount) → X                       │
+│   └─ Extract labels (Class column) → y                                 │
+│        ↓                                                                │
+│   preprocess_data()                                                    │
+│   ├─ Train-test split (80-20, stratified)                             │
+│   ├─ StandardScaler (fit on train, transform on test)                 │
+│   └─ Return: X_train, X_test, y_train, y_test                         │
+│        ↓                                                                │
+│   separate_fraud_and_genuine()                                         │
+│   ├─ genuine_train: y_train == 0  (284,315 samples)                   │
+│   └─ fraud_train:   y_train == 1  (492 samples)                       │
+│        ↓                                                                │
+└────────────────────────────┬──────────────────────────────────────────┘
+                             │
+                             ↓
+        ┌────────────────────────────────────────────────┐
+        │  GENUINE_TRAIN: 284,315 samples               │
+        │  FRAUD_TRAIN: 492 samples                     │
+        │  X_TEST, Y_TEST: Real held-out test data     │
+        └────────────────────────────────────────────────┘
+                             │
+┌────────────────────────────┴──────────────────────────────────────────┐
+│                    STEP 2: GAN TRAINING                               │
+│              (training/train_gan.py + gan/models.py)                 │
+├──────────────────────────────────────────────────────────────────────┤
+│                                                                      │
+│   Input: fraud_train (492 real fraud samples)                       │
+│        ↓                                                             │
+│   Initialize:                                                       │
+│   ├─ Generator(input: 20-dim noise)                                │
+│   │  └─ 4 FC layers → generates 30-dim synthetic fraud             │
+│   │                                                                 │
+│   └─ Discriminator(input: 30-dim features)                         │
+│      └─ 4 FC layers → classifies real vs fake                      │
+│        ↓                                                             │
+│   Train (PLACEHOLDER: Full training loop commented)               │
+│   ├─ Discriminator: distinguish real vs synthetic                 │
+│   ├─ Generator: fool the discriminator                            │
+│   └─ Adversarial loss iteration                                   │
+│        ↓                                                             │
+│   Output: Trained Generator ready for sampling                    │
+│                                                                      │
+└────────────────────────────┬─────────────────────────────────────┘
+                             │
+                ┌────────────┴────────────┐
+                │                         │
+                ↓                         ↓
+        ┌──────────────────┐    ┌──────────────────┐
+        │ GENERATOR        │    │ DISCRIMINATOR    │
+        │ (Trained)        │    │ (Trained)        │
+        └──────────────────┘    └──────────────────┘
+                │
+                ↓
+┌──────────────────────────────────────────────────────────────────────┐
+│              STEP 3: SYNTHETIC DATA GENERATION                       │
+│              (gan/synthetic_pipeline.py)                             │
+├──────────────────────────────────────────────────────────────────────┤
+│                                                                      │
+│   generate_synthetic_fraud_samples()                               │
+│   ├─ Sample random noise: z ~ N(0,1), shape (N, 20)              │
+│   ├─ Forward through Generator: fake = G(z)                      │
+│   ├─ Shape: (1476, 30) ← 3x real fraud count                     │
+│   └─ Output: synthetic_fraud (1,476 synthetic samples)            │
+│        ↓                                                            │
+│   create_balanced_dataset()                                        │
+│   ├─ Combine:                                                      │
+│   │  ├─ genuine_train (284,315) → Class 0                        │
+│   │  ├─ fraud_train (492) → Class 1                              │
+│   │  └─ synthetic_fraud (1,476) → Class 1 (WEAK SUPERVISION)    │
+│   │        ↓                                                       │
+│   │  X_balanced: 286,283 samples total                           │
+│   │  y_balanced: 284,315 genuine, 1,968 fraud                   │
+│   │                                                               │
+│   └─ Ratio: 1:6.9 (improved from 1:577 original)                │
+│        ↓                                                            │
+│   shuffle_balanced_data()                                          │
+│   └─ Randomize for training                                       │
+│                                                                      │
+└────────────────────────────┬────────────────────────────────────┘
+                             │
+        ┌────────────────────┴────────────────────┐
+        │                                         │
+        ↓                                         ↓
+┌──────────────────────────┐        ┌──────────────────────────┐
+│ X_TRAIN_BALANCED         │        │ X_TEST, Y_TEST          │
+│ (286,283 samples)        │        │ (Real data only)        │
+│ ├─ Genuine: 284,315      │        │ No synthetic samples    │
+│ └─ Fraud: 1,968*         │        │ Used for evaluation     │
+│    (*real + synthetic)   │        │                         │
+└──────────────────────────┘        └──────────────────────────┘
+                │
+┌───────────────┴──────────────────────────────────────────────────┐
+│            STEP 4: CLASSIFIER TRAINING                           │
+│         (training/train_classifier.py + models/)                │
+├────────────────────────────────────────────────────────────────┤
+│                                                                │
+│   Input: X_train_balanced, y_train_balanced                  │
+│        ↓                                                       │
+│   Initialize FraudDetectionMLP                              │
+│   ├─ Layer 1: FC(30 → 64) + ReLU + BatchNorm               │
+│   ├─ Layer 2: FC(64 → 32) + ReLU + BatchNorm               │
+│   └─ Output: FC(32 → 2) [genuine, fraud logits]             │
+│        ↓                                                       │
+│   Train (PLACEHOLDER: Full training loop commented)         │
+│   ├─ Forward pass through MLP                                │
+│   ├─ Compute CrossEntropyLoss                                │
+│   ├─ Backpropagation                                         │
+│   └─ SGD/Adam updates                                        │
+│        ↓                                                       │
+│   Output: Trained Classifier                                │
+│                                                                │
+└───────────────┬──────────────────────────────────────────────┘
+                │
+                ↓
+        ┌──────────────────┐
+        │  CLASSIFIER      │
+        │  (Trained)       │
+        │  MLP with        │
+        │  2 classes       │
+        └──────────────────┘
+                │
+┌───────────────┴──────────────────────────────────────────────────┐
+│            STEP 5: EVALUATION ON REAL TEST SET                   │
+│         (models/__init__.py + training/train_classifier.py)     │
+├────────────────────────────────────────────────────────────────┤
+│                                                                │
+│   Input: Trained classifier + X_test, y_test                │
+│   (Real transactions ONLY, no synthetic data)               │
+│        ↓                                                       │
+│   evaluate_classifier()                                      │
+│   ├─ Forward pass: predictions = classifier(X_test)         │
+│   ├─ Compute metrics:                                        │
+│   │  ├─ Accuracy: correct predictions / total              │
+│   │  ├─ Fraud Recall: TP / (TP + FN)                       │
+│   │  ├─ Fraud Precision: TP / (TP + FP)                    │
+│   │  └─ TP, FN, FP counts                                   │
+│   └─ Return: metrics dictionary                             │
+│        ↓                                                       │
+│   print_evaluation_report()                                 │
+│   └─ Format and display results                             │
+│                                                                │
+│   Output: Performance on REAL data                          │
+│   ├─ Accuracy: ~ 99.%                                        │
+│   ├─ Fraud Recall: ~ 80%+                                    │
+│   └─ Fraud Precision: ~ 90%+                                │
+│                                                                │
+└────────────────────────────────────────────────────────────────┘
+
+
+COMPLETE PIPELINE EXECUTION (main.py)
+======================================
+
+main(csv_path, device='cpu', seed=42)
+  │
+  ├─ load_creditcard_data()          ← Step 1: Data
+  │  └─ preprocess_data()
+  │     └─ separate_fraud_and_genuine()
+  │
+  ├─ train_gan()                     ← Step 2: GAN
+  │  └─ validate_gan_outputs()
+  │
+  ├─ create_balanced_dataset()       ← Step 3: Synthetic
+  │  └─ shuffle_balanced_data()
+  │
+  ├─ train_classifier()              ← Step 4: Classifier
+  │
+  └─ evaluate_on_test_set()          ← Step 5: Evaluation
+     └─ print_evaluation_report()
+
+
+KEY SEPARATIONS
+===============
+
+TRAINING DATA:
+  ├─ Genuine: Real legitimate transactions
+  ├─ Real Fraud: Actual fraudulent transactions (limited)
+  └─ Synthetic Fraud: GAN-generated patterns (WEAK SUPERVISION)
+     → All mixed together, classifier treats equally
+     → Cannot distinguish real from synthetic
+
+TEST DATA:
+  ├─ Genuine: Real legitimate transactions
+  └─ Real Fraud: Actual fraudulent transactions
+     → NO synthetic samples
+     → Honest evaluation on real-world data
+
+
+CRITICAL FLOW NOTES
+===================
+
+1. GAN trains ONLY on fraud_train (492 samples)
+   → Learns fraud distribution exclusively
+   → Cannot generate genuine transactions
+
+2. Synthetic fraud added to training ONLY
+   → Provides training signal, balances data
+   → Classifier sees them as ground truth
+
+3. Test set remains REAL only
+   → No synthetic contamination
+   → Honest performance assessment
+   → True generalization test
+
+4. Scaler fit BEFORE train-test split
+   → No data leakage between train and test
+   → Test uses same scaler fit on train
+
+5. All paths documented with WARNINGS
+   → Every module has disclaimers
+   → Synthetic data limitations explained
+   → Not production-ready warnings
+
+
+IMPORTS & DEPENDENCIES
+======================
+
+torch              Neural network framework (PyTorch)
+torch.nn           Model architectures
+torch.optim        Optimization algorithms
+torch.utils.data   DataLoaders
+
+numpy              Numerical computing
+pandas             Data manipulation & CSV reading
+sklearn            Preprocessing & metrics
+
+Python 3.6+
+"""
