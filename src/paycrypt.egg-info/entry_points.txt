@@ -1,0 +1,4 @@
+[console_scripts]
+paycrypt-agent = paycrypt.cli.agent:main
+paycrypt-client = paycrypt.cli.client:main
+paycrypt-server = paycrypt.cli.server:main

@@ -1,0 +1,30 @@
+# PayCrypt Federated Learning Client
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/src \
+    PIP_NO_CACHE_DIR=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd -r flclient && useradd -r -g flclient flclient
+
+WORKDIR /app
+
+COPY pyproject.toml ./
+RUN pip install --upgrade pip && pip install .[federated]
+
+COPY src/ ./src/
+
+RUN mkdir -p /app/logs /app/models && \
+    chown -R flclient:flclient /app
+
+USER flclient
+
+# Federated learning client doesn't expose ports
+# It connects to the FL server
+
+CMD ["python", "-m", "paycrypt.federated.client"]

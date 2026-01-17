@@ -1,0 +1,28 @@
+INFO:     Started server process [68912]
+INFO:     Waiting for application startup.
+2026-01-17 03:34:52 [info     ] starting_api_server
+2026-01-17 03:34:52 [info     ] encoder_initialized            num_features=45
+2026-01-17 03:34:52 [info     ] inference_pipeline_initialized max_latency_ms=150.0 model_version=v1.0.0
+2026-01-17 03:34:52 [info     ] inference_pipeline_started
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+2026-01-17 03:35:33 [info     ] transaction_scored             decision=approve processing_time_ms=86.71116828918457 risk_score=0.22753600776195526 transaction_id=txn_123456789
+INFO:     127.0.0.1:65462 - "POST /v1/transactions/score HTTP/1.1" 200 OK
+2026-01-17 03:35:52 [info     ] transaction_scored             decision=approve processing_time_ms=72.36909866333008 risk_score=0.47380197048187256 transaction_id=txn_high_risk
+INFO:     127.0.0.1:49539 - "POST /v1/transactions/score HTTP/1.1" 200 OK
+2026-01-17 03:36:12 [info     ] transaction_scored             decision=approve processing_time_ms=74.8600959777832 risk_score=0.47380197048187256 transaction_id=txn_high_risk
+INFO:     127.0.0.1:50026 - "POST /v1/transactions/score HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50272 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50557 - "GET /v1/models HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:51439 - "GET /openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51863 - "GET /v1/model/info HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52414 - "GET /docs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52414 - "GET /openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51535 - "GET /docs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51535 - "GET /openapi.json HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+2026-01-17 04:10:47 [info     ] stopping_api_server
+2026-01-17 04:10:47 [info     ] inference_pipeline_stopped
+INFO:     Application shutdown complete.
+INFO:     Finished server process [68912]

@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: paycrypt-config
+  namespace: paycrypt
+  labels:
+    app.kubernetes.io/name: paycrypt
+data:
+  PAYCRYPT_ENVIRONMENT: "production"
+  PAYCRYPT_LOG_LEVEL: "INFO"
+  PAYCRYPT_LOG_FORMAT: "json"
+  
+  # Database
+  PAYCRYPT_DB_HOST: "postgres-service"
+  PAYCRYPT_DB_PORT: "5432"
+  PAYCRYPT_DB_NAME: "paycrypt"
+  
+  # Redis
+  PAYCRYPT_REDIS_HOST: "redis-service"
+  PAYCRYPT_REDIS_PORT: "6379"
+  
+  # Kafka
+  PAYCRYPT_KAFKA_BOOTSTRAP_SERVERS: "kafka-service:9092"
+  
+  # Inference
+  PAYCRYPT_INFERENCE_MAX_LATENCY_MS: "150"
+  PAYCRYPT_INFERENCE_TIMEOUT_MS: "200"
+  PAYCRYPT_INFERENCE_ENABLE_BATCHING: "true"
+  PAYCRYPT_INFERENCE_BATCH_SIZE: "32"
+  
+  # Federated Learning
+  PAYCRYPT_FL_MIN_CLIENTS: "3"
+  PAYCRYPT_FL_ROUNDS: "100"
+  PAYCRYPT_FL_FRACTION_FIT: "0.8"
+  
+  # Model
+  MODEL_VERSION: "v1.0.0"

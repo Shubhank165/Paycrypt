@@ -1,0 +1,151 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: paycrypt-fl-server
+  namespace: paycrypt
+  labels:
+    app.kubernetes.io/name: paycrypt
+    app.kubernetes.io/component: fl-server
+spec:
+  serviceName: paycrypt-fl-server
+  replicas: 1  # FL server is typically single instance
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: paycrypt
+      app.kubernetes.io/component: fl-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: paycrypt
+        app.kubernetes.io/component: fl-server
+    spec:
+      serviceAccountName: paycrypt-fl-server
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: fl-server
+          image: paycrypt/fl-server:latest
+          imagePullPolicy: Always
+          ports:
+            - name: grpc
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: paycrypt-config
+            - secretRef:
+                name: paycrypt-fl-secrets
+          env:
+            - name: FL_SERVER_ADDRESS
+              value: "0.0.0.0:8080"
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "4Gi"
+              cpu: "2000m"
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: fl-models
+              mountPath: /app/models
+            - name: fl-checkpoints
+              mountPath: /app/checkpoints
+      volumes:
+        - name: fl-models
+          persistentVolumeClaim:
+            claimName: paycrypt-fl-models-pvc
+        - name: fl-checkpoints
+          persistentVolumeClaim:
+            claimName: paycrypt-fl-checkpoints-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: paycrypt-fl-server-service
+  namespace: paycrypt
+  labels:
+    app.kubernetes.io/name: paycrypt
+    app.kubernetes.io/component: fl-server
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8080
+      targetPort: 8080
+      protocol: TCP
+      name: grpc
+  selector:
+    app.kubernetes.io/name: paycrypt
+    app.kubernetes.io/component: fl-server
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: paycrypt-fl-server
+  namespace: paycrypt
+  labels:
+    app.kubernetes.io/name: paycrypt
+    app.kubernetes.io/component: fl-server
+---
+# Persistent Volume Claims for FL
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: paycrypt-fl-models-pvc
+  namespace: paycrypt
+  labels:
+    app.kubernetes.io/name: paycrypt
+    app.kubernetes.io/component: fl-server
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: standard
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: paycrypt-fl-checkpoints-pvc
+  namespace: paycrypt
+  labels:
+    app.kubernetes.io/name: paycrypt
+    app.kubernetes.io/component: fl-server
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: standard
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: paycrypt-models-pvc
+  namespace: paycrypt
+  labels:
+    app.kubernetes.io/name: paycrypt
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: standard
