@@ -1,0 +1,168 @@
+# PayCrypt Kubernetes - Federated Learning Server Deployment
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paycrypt-fl-server
+  namespace: paycrypt
+  labels:
+    app: paycrypt
+    component: fl-server
+spec:
+  replicas: 1  # Single server for FL coordination
+  selector:
+    matchLabels:
+      app: paycrypt
+      component: fl-server
+  template:
+    metadata:
+      labels:
+        app: paycrypt
+        component: fl-server
+    spec:
+      serviceAccountName: paycrypt-fl
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      
+      containers:
+        - name: fl-server
+          image: paycrypt/api:latest
+          command: ["python", "-m", "src.federated.server"]
+          
+          ports:
+            - name: grpc
+              containerPort: 8080
+              protocol: TCP
+          
+          env:
+            - name: ENVIRONMENT
+              value: "production"
+            - name: FL_MIN_CLIENTS
+              value: "3"
+            - name: FL_ROUNDS
+              value: "10"
+            - name: FL_FRACTION_FIT
+              value: "0.5"
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: paycrypt-secrets
+                  key: redis-url
+          
+          resources:
+            requests:
+              cpu: "1000m"
+              memory: "2Gi"
+            limits:
+              cpu: "4000m"
+              memory: "8Gi"
+          
+          volumeMounts:
+            - name: model-storage
+              mountPath: /app/models
+      
+      volumes:
+        - name: model-storage
+          persistentVolumeClaim:
+            claimName: paycrypt-models-pvc
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: paycrypt-fl-server
+  namespace: paycrypt
+  labels:
+    app: paycrypt
+    component: fl-server
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8080
+      targetPort: 8080
+      protocol: TCP
+      name: grpc
+  selector:
+    app: paycrypt
+    component: fl-server
+
+---
+# Agent Runner Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paycrypt-agents
+  namespace: paycrypt
+  labels:
+    app: paycrypt
+    component: agents
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: paycrypt
+      component: agents
+  template:
+    metadata:
+      labels:
+        app: paycrypt
+        component: agents
+    spec:
+      serviceAccountName: paycrypt-agents
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      
+      containers:
+        - name: agents
+          image: paycrypt/api:latest
+          command: ["python", "-m", "src.agents.runner"]
+          
+          env:
+            - name: ENVIRONMENT
+              value: "production"
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: paycrypt-secrets
+                  key: redis-url
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  name: paycrypt-config
+                  key: kafka-servers
+          
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2000m"
+              memory: "4Gi"
+          
+          volumeMounts:
+            - name: model-storage
+              mountPath: /app/models
+              readOnly: true
+      
+      volumes:
+        - name: model-storage
+          persistentVolumeClaim:
+            claimName: paycrypt-models-pvc
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: paycrypt-agents
+  namespace: paycrypt
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8001
+      targetPort: 8001
+      protocol: TCP
+  selector:
+    app: paycrypt
+    component: agents

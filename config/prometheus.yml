@@ -1,0 +1,39 @@
+# Prometheus Configuration for PayCrypt
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+rule_files: []
+
+scrape_configs:
+  # API metrics
+  - job_name: 'paycrypt-api'
+    static_configs:
+      - targets: ['api:8000']
+    metrics_path: /health/metrics
+
+  # Federated Learning server
+  - job_name: 'paycrypt-fl-server'
+    static_configs:
+      - targets: ['fl-server:8080']
+
+  # Redis
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis:6379']
+
+  # Kafka (via JMX exporter)
+  - job_name: 'kafka'
+    static_configs:
+      - targets: ['kafka:9092']
+
+  # Prometheus itself
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']

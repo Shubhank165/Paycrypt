@@ -1,0 +1,37 @@
+# PayCrypt Federated Learning Client Dockerfile
+# Runs at each institution for local training
+
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root user
+RUN groupadd -r flclient && useradd -r -g flclient flclient
+
+# Copy and install requirements
+COPY requirements.txt ./
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
+
+# Copy application code
+COPY src/ ./src/
+
+# Set environment
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONPATH=/app
+
+# Create data directories
+RUN mkdir -p /app/data /app/models && \
+    chown -R flclient:flclient /app
+
+USER flclient
+
+# Default: run federated client
+CMD ["python", "-m", "src.federated.client"]

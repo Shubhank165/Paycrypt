@@ -1,0 +1,181 @@
+# PayCrypt Kubernetes Deployment
+# API Service Deployment
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paycrypt-api
+  namespace: paycrypt
+  labels:
+    app: paycrypt
+    component: api
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: paycrypt
+      component: api
+  template:
+    metadata:
+      labels:
+        app: paycrypt
+        component: api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/health/metrics"
+    spec:
+      serviceAccountName: paycrypt-api
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      
+      containers:
+        - name: api
+          image: paycrypt/api:latest
+          imagePullPolicy: Always
+          
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          
+          env:
+            - name: ENVIRONMENT
+              value: "production"
+            - name: LOG_LEVEL
+              value: "INFO"
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: paycrypt-secrets
+                  key: redis-url
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  name: paycrypt-config
+                  key: kafka-servers
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: paycrypt-secrets
+                  key: database-url
+          
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2000m"
+              memory: "4Gi"
+          
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          
+          volumeMounts:
+            - name: model-storage
+              mountPath: /app/models
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      
+      volumes:
+        - name: model-storage
+          persistentVolumeClaim:
+            claimName: paycrypt-models-pvc
+        - name: tmp
+          emptyDir: {}
+      
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: paycrypt
+                    component: api
+                topologyKey: kubernetes.io/hostname
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: paycrypt-api
+  namespace: paycrypt
+  labels:
+    app: paycrypt
+    component: api
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: 8000
+      protocol: TCP
+      name: http
+  selector:
+    app: paycrypt
+    component: api
+
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: paycrypt-api-hpa
+  namespace: paycrypt
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: paycrypt-api
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+    - type: Pods
+      pods:
+        metric:
+          name: http_request_duration_seconds
+        target:
+          type: AverageValue
+          averageValue: "150m"  # 150ms latency target
+
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: paycrypt-api-pdb
+  namespace: paycrypt
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: paycrypt
+      component: api

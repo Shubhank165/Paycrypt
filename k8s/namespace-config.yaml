@@ -1,0 +1,152 @@
+# PayCrypt Kubernetes - Namespace and Shared Resources
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: paycrypt
+  labels:
+    app: paycrypt
+
+---
+# ConfigMap for shared configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: paycrypt-config
+  namespace: paycrypt
+data:
+  kafka-servers: "kafka.paycrypt.svc.cluster.local:9092"
+  redis-cluster: "redis.paycrypt.svc.cluster.local:6379"
+  log-level: "INFO"
+  environment: "production"
+
+---
+# Secret template (values should be replaced or managed by secret manager)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: paycrypt-secrets
+  namespace: paycrypt
+type: Opaque
+stringData:
+  redis-url: "redis://redis.paycrypt.svc.cluster.local:6379"
+  database-url: "postgresql://paycrypt:CHANGE_ME@postgres.paycrypt.svc.cluster.local:5432/paycrypt"
+  encryption-key: "CHANGE_ME_32_BYTE_KEY_HERE_____"
+  jwt-secret: "CHANGE_ME_JWT_SECRET_KEY"
+
+---
+# Service Account for API
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: paycrypt-api
+  namespace: paycrypt
+
+---
+# Service Account for FL Server
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: paycrypt-fl
+  namespace: paycrypt
+
+---
+# Service Account for Agents
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: paycrypt-agents
+  namespace: paycrypt
+
+---
+# PersistentVolumeClaim for model storage
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: paycrypt-models-pvc
+  namespace: paycrypt
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: standard
+
+---
+# Network Policy - restrict traffic
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: paycrypt-network-policy
+  namespace: paycrypt
+spec:
+  podSelector:
+    matchLabels:
+      app: paycrypt
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+        - podSelector:
+            matchLabels:
+              app: paycrypt
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: paycrypt
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              app: redis
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              app: kafka
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              app: postgres
+
+---
+# Ingress for external access
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: paycrypt-ingress
+  namespace: paycrypt
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  tls:
+    - hosts:
+        - api.paycrypt.example.com
+      secretName: paycrypt-tls
+  rules:
+    - host: api.paycrypt.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: paycrypt-api
+                port:
+                  number: 80

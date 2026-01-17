@@ -1,0 +1,137 @@
+# PayCrypt Prometheus Recording Rules
+#
+# These rules pre-compute commonly used metrics for faster dashboard queries.
+
+groups:
+  - name: paycrypt_fraud_detection
+    interval: 30s
+    rules:
+      # Average AUC across all banks
+      - record: paycrypt:fraud_auc:avg
+        expr: avg(paycrypt_fraud_auc) by (model_version)
+        labels:
+          aggregation: "cross_bank"
+
+      # Maximum false positive rate (worst bank)
+      - record: paycrypt:fraud_fpr:max
+        expr: max(paycrypt_fraud_fpr) by (model_version, threshold)
+        labels:
+          aggregation: "worst_case"
+
+      # Inference latency p95 over 5 minutes
+      - record: paycrypt:inference_latency_p95:5m
+        expr: |
+          histogram_quantile(0.95, 
+            sum(rate(paycrypt_inference_latency_seconds_bucket[5m])) by (le, endpoint)
+          )
+
+      # Inference latency p99 over 5 minutes  
+      - record: paycrypt:inference_latency_p99:5m
+        expr: |
+          histogram_quantile(0.99,
+            sum(rate(paycrypt_inference_latency_seconds_bucket[5m])) by (le, endpoint)
+          )
+
+      # Request rate per second
+      - record: paycrypt:inference_rps:1m
+        expr: sum(rate(paycrypt_inference_requests_total[1m])) by (endpoint)
+
+      # Fraud detection rate
+      - record: paycrypt:fraud_detection_rate:5m
+        expr: |
+          sum(rate(paycrypt_inference_requests_total{risk_level="high"}[5m])) 
+          / 
+          sum(rate(paycrypt_inference_requests_total[5m]))
+
+  - name: paycrypt_federated_learning
+    interval: 60s
+    rules:
+      # Federated round completion rate
+      - record: paycrypt:fl_rounds_per_hour
+        expr: increase(paycrypt_federated_rounds_total{status="success"}[1h])
+
+      # Average aggregation time
+      - record: paycrypt:fl_aggregation_time:avg
+        expr: |
+          histogram_quantile(0.5,
+            sum(rate(paycrypt_federated_aggregation_seconds_bucket[10m])) by (le)
+          )
+
+      # Client participation rate
+      - record: paycrypt:fl_client_participation
+        expr: paycrypt_federated_clients_active / 3  # Assuming 3 banks
+
+  - name: paycrypt_cross_bank
+    interval: 30s
+    rules:
+      # Cross-bank detection rate per hour
+      - record: paycrypt:cross_bank_detections_per_hour
+        expr: increase(paycrypt_cross_bank_fraud_matches_total[1h])
+
+      # Most common cross-bank pattern type
+      - record: paycrypt:cross_bank_pattern_top
+        expr: topk(3, sum(paycrypt_cross_bank_fraud_matches_total) by (pattern_type))
+
+  - name: paycrypt_concept_drift
+    interval: 60s
+    rules:
+      # Drift detection rate
+      - record: paycrypt:drift_detections_per_day
+        expr: increase(paycrypt_concept_drift_detected_total[24h])
+
+      # Adaptation trigger rate
+      - record: paycrypt:adaptation_triggers_per_day
+        expr: increase(paycrypt_adaptation_retraining_total[24h])
+
+  - name: paycrypt_alerts
+    interval: 15s
+    rules:
+      # Alert: High false positive rate
+      - alert: HighFalsePositiveRate
+        expr: paycrypt_fraud_fpr > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High false positive rate detected"
+          description: "FPR for {{ $labels.bank_id }} is {{ $value | printf \"%.2f\" }}"
+
+      # Alert: Low AUC (model degradation)
+      - alert: ModelPerformanceDegradation
+        expr: paycrypt_fraud_auc < 0.85
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Model AUC has dropped below threshold"
+          description: "AUC for {{ $labels.bank_id }} is {{ $value | printf \"%.3f\" }}"
+
+      # Alert: High inference latency
+      - alert: HighInferenceLatency
+        expr: paycrypt:inference_latency_p95:5m > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Inference latency P95 is high"
+          description: "P95 latency is {{ $value | printf \"%.3f\" }}s"
+
+      # Alert: Concept drift detected
+      - alert: ConceptDriftDetected
+        expr: increase(paycrypt_concept_drift_detected_total[1h]) > 0
+        for: 1m
+        labels:
+          severity: info
+        annotations:
+          summary: "Concept drift has been detected"
+          description: "Drift type: {{ $labels.drift_type }}"
+
+      # Alert: No federated rounds
+      - alert: FederatedLearningStalled
+        expr: increase(paycrypt_federated_rounds_total[1h]) == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No federated learning rounds completed"
+          description: "No FL rounds in the last hour"
